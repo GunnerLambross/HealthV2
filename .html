@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customer Health Scoring Model — Product Spec</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --obsidian: #0a0b0f;
+    --navy: #0e1220;
+    --slate: #141826;
+    --panel: #1a1f30;
+    --border: #252b3d;
+    --border-bright: #2e3650;
+    --amber: #f0a500;
+    --amber-dim: #b07800;
+    --teal: #00d4b4;
+    --teal-dim: #009980;
+    --rose: #ff4d6d;
+    --rose-dim: #c03050;
+    --text-primary: #e8eaf0;
+    --text-secondary: #8890a8;
+    --text-muted: #4a5168;
+    --mono: 'IBM Plex Mono', monospace;
+    --serif: 'Playfair Display', serif;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--obsidian);
+    color: var(--text-primary);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* ─── NOISE TEXTURE OVERLAY ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.5;
+  }
+
+  /* ─── HERO ─── */
+  .hero {
+    position: relative;
+    padding: 80px 60px 60px;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .hero::after {
+    content: '';
+    position: absolute;
+    top: -120px; right: -120px;
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,212,180,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .hero-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--teal);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hero-label::before {
+    content: '';
+    display: inline-block;
+    width: 24px; height: 1px;
+    background: var(--teal);
+  }
+
+  h1 {
+    font-family: var(--serif);
+    font-size: clamp(36px, 5vw, 64px);
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    max-width: 780px;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--amber);
+  }
+
+  .hero-meta {
+    margin-top: 28px;
+    display: flex;
+    gap: 40px;
+    flex-wrap: wrap;
+  }
+
+  .hero-meta-item {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .hero-meta-item span {
+    display: block;
+    color: var(--text-muted);
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+
+  /* ─── GRID LAYOUT ─── */
+  .page { max-width: 1280px; margin: 0 auto; padding: 0 60px 100px; position: relative; z-index: 1; }
+
+  .section {
+    padding-top: 64px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 32px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--teal);
+    letter-spacing: 0.1em;
+  }
+
+  h2 {
+    font-family: var(--serif);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  h3 {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+  }
+
+  /* ─── OUTPUT TYPE CARDS ─── */
+  .output-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+
+  .output-card {
+    background: var(--panel);
+    padding: 28px 24px;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.2s;
+  }
+
+  .output-card:hover { background: var(--slate); }
+
+  .output-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .output-card:nth-child(1)::before { background: var(--teal); }
+  .output-card:nth-child(2)::before { background: var(--rose); }
+  .output-card:nth-child(3)::before { background: var(--amber); }
+  .output-card:nth-child(4)::before { background: #7c6cf7; }
+
+  .output-icon {
+    font-size: 22px;
+    margin-bottom: 14px;
+    display: block;
+  }
+
+  .output-title {
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .output-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .output-badge {
+    display: inline-block;
+    margin-top: 12px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    padding: 3px 8px;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+
+  .badge-teal { background: rgba(0,212,180,0.12); color: var(--teal); }
+  .badge-rose { background: rgba(255,77,109,0.12); color: var(--rose); }
+  .badge-amber { background: rgba(240,165,0,0.12); color: var(--amber); }
+  .badge-violet { background: rgba(124,108,247,0.12); color: #7c6cf7; }
+
+  /* ─── SCORING MODEL ─── */
+  .scoring-container {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 24px;
+  }
+
+  .dim-list { display: flex; flex-direction: column; gap: 3px; }
+
+  .dim-row {
+    display: grid;
+    grid-template-columns: 140px 1fr 60px 80px;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 18px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    transition: border-color 0.2s;
+  }
+
+  .dim-row:hover { border-color: var(--border-bright); }
+
+  .dim-name {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dim-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .dim-bar-wrap {
+    background: var(--border);
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .dim-bar {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.6s ease;
+  }
+
+  .dim-weight {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    text-align: right;
+    color: var(--text-primary);
+  }
+
+  .dim-config {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+  }
+
+  .scoring-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 24px;
+  }
+
+  .scoring-formula {
+    background: var(--obsidian);
+    border: 1px solid var(--border);
+    padding: 16px 18px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 2;
+    color: var(--teal);
+    margin-bottom: 20px;
+  }
+
+  .scoring-formula .comment { color: var(--text-muted); }
+  .scoring-formula .var { color: var(--amber); }
+  .scoring-formula .fn { color: #7c6cf7; }
+
+  .score-meter {
+    margin-top: 16px;
+  }
+
+  .score-bands {
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+
+  .band-red { flex: 2; background: var(--rose); }
+  .band-orange { flex: 1.5; background: #ff8c42; }
+  .band-yellow { flex: 2; background: var(--amber); }
+  .band-green { flex: 3; background: #2ecc71; }
+  .band-elite { flex: 1.5; background: var(--teal); }
+
+  .band-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* ─── INTEGRATION TIERS ─── */
+  .integration-tiers {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .tier-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 120px 100px;
+    align-items: center;
+    gap: 20px;
+    padding: 16px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid transparent;
+  }
+
+  .tier-row.p1 { border-left-color: var(--teal); }
+  .tier-row.p2 { border-left-color: var(--amber); }
+  .tier-row.p3 { border-left-color: #7c6cf7; }
+
+  .tier-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  .tier-label.t1 { color: var(--teal); }
+  .tier-label.t2 { color: var(--amber); }
+  .tier-label.t3 { color: #7c6cf7; }
+
+  .tier-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .source-chip {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    background: var(--slate);
+    border: 1px solid var(--border-bright);
+    color: var(--text-secondary);
+    border-radius: 2px;
+  }
+
+  .tier-signals {
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .tier-latency {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+  }
+
+  /* ─── TECH STACK ─── */
+  .stack-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    background: var(--border);
+  }
+
+  .stack-layer {
+    background: var(--panel);
+    padding: 24px 22px;
+  }
+
+  .stack-layer-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stack-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .stack-item-bullet {
+    width: 4px; height: 4px;
+    background: var(--teal);
+    border-radius: 50%;
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+
+  .stack-item-text {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .stack-item-text strong {
+    color: var(--text-primary);
+    font-weight: 500;
+    display: block;
+    font-size: 12px;
+    margin-bottom: 2px;
+  }
+
+  /* ─── LLM RETAINER HOOK ─── */
+  .llm-highlight {
+    background: linear-gradient(135deg, rgba(240,165,0,0.06) 0%, rgba(0,212,180,0.04) 100%);
+    border: 1px solid var(--amber-dim);
+    padding: 36px 40px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .llm-highlight::before {
+    content: '"';
+    font-family: var(--serif);
+    font-size: 200px;
+    color: rgba(240,165,0,0.05);
+    position: absolute;
+    top: -40px; left: 20px;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  .llm-highlight-title {
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--amber);
+    margin-bottom: 16px;
+  }
+
+  .llm-highlight p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.8;
+    max-width: 700px;
+    margin-bottom: 12px;
+  }
+
+  .calibration-stages {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    background: var(--border);
+    margin-top: 28px;
+  }
+
+  .cal-stage {
+    background: var(--slate);
+    padding: 18px 16px;
+    text-align: center;
+  }
+
+  .cal-month {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .cal-feature {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .cal-indicator {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    margin: 0 auto 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .ci-1 { background: rgba(255,77,109,0.15); color: var(--rose); }
+  .ci-2 { background: rgba(240,165,0,0.15); color: var(--amber); }
+  .ci-3 { background: rgba(0,212,180,0.15); color: var(--teal); }
+  .ci-4 { background: rgba(0,212,180,0.25); color: var(--teal); border: 1px solid var(--teal); }
+
+  /* ─── PRICING ─── */
+  .pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    background: var(--border);
+  }
+
+  .pricing-card {
+    background: var(--panel);
+    padding: 32px 28px;
+    position: relative;
+  }
+
+  .pricing-card.featured {
+    background: var(--slate);
+    outline: 1px solid var(--amber-dim);
+    outline-offset: -1px;
+  }
+
+  .pricing-tier-name {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .pricing-headline {
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 700;
+    margin-bottom: 20px;
+  }
+
+  .price-block {
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .price-setup {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .price-setup-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+
+  .price-retainer {
+    font-family: var(--mono);
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  .price-retainer strong { color: var(--amber); }
+
+  .pricing-features {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pricing-features li {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    gap: 8px;
+    line-height: 1.5;
+  }
+
+  .pricing-features li::before {
+    content: '→';
+    font-family: var(--mono);
+    color: var(--teal);
+    flex-shrink: 0;
+    font-size: 11px;
+    margin-top: 1px;
+  }
+
+  .featured-badge {
+    position: absolute;
+    top: 0; right: 0;
+    background: var(--amber);
+    color: var(--obsidian);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    font-weight: 600;
+  }
+
+  .addon-box {
+    margin-top: 24px;
+    background: var(--slate);
+    border: 1px dashed var(--border-bright);
+    padding: 24px 28px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  .addon-title {
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--amber);
+    margin-bottom: 8px;
+  }
+
+  .addon-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .addon-terms {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .addon-term {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .addon-term-label { color: var(--text-muted); }
+  .addon-term-value { color: var(--amber); }
+
+  /* ─── FOOTER ─── */
+  .doc-footer {
+    margin-top: 80px;
+    padding: 24px 60px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .doc-footer-left {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+  }
+
+  .doc-footer-right {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  /* ─── DIVIDER ─── */
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 48px 0 0;
+  }
+
+  .divider-line {
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .divider-text {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  /* ─── ANIMATION ─── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate { animation: fadeUp 0.5s ease forwards; }
+  
+  .dim-row:nth-child(1) { animation-delay: 0.05s; }
+  .dim-row:nth-child(2) { animation-delay: 0.1s; }
+  .dim-row:nth-child(3) { animation-delay: 0.15s; }
+  .dim-row:nth-child(4) { animation-delay: 0.2s; }
+  .dim-row:nth-child(5) { animation-delay: 0.25s; }
+
+  @media (max-width: 900px) {
+    .hero { padding: 48px 24px 40px; }
+    .page { padding: 0 24px 80px; }
+    .output-grid, .pricing-grid, .stack-grid { grid-template-columns: 1fr 1fr; }
+    .scoring-container { grid-template-columns: 1fr; }
+    .calibration-stages { grid-template-columns: repeat(2, 1fr); }
+    .addon-box { grid-template-columns: 1fr; }
+    .tier-row { grid-template-columns: 80px 1fr; }
+    .tier-signals, .tier-latency { display: none; }
+    .dim-row { grid-template-columns: 130px 1fr 50px; }
+    .dim-config { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ─── HERO ─── -->
+<div class="hero">
+  <div class="hero-label">Product Specification — Confidential</div>
+  <h1>Customer Health<br><em>Scoring Model</em></h1>
+  <div class="hero-meta">
+    <div class="hero-meta-item"><span>Document Type</span>Technical + Commercial Spec</div>
+    <div class="hero-meta-item"><span>Version</span>1.0</div>
+    <div class="hero-meta-item"><span>Outputs</span>4 Delivery Surfaces</div>
+    <div class="hero-meta-item"><span>Scoring Dims</span>5-Dimension Weighted Model</div>
+    <div class="hero-meta-item"><span>Pricing Range</span>$8K–$25K Setup + Retainer</div>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- ═══════════════════════════════════════
+       SECTION 1 — OUTPUT TYPES
+  ═══════════════════════════════════════ -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <h2>Four Output Surfaces</h2>
+    </div>
+
+    <div class="output-grid">
+      <div class="output-card">
+        <span class="output-icon">◈</span>
+        <div class="output-title">Health Dashboard</div>
+        <div class="output-desc">Real-time portfolio view across all accounts. Composite score, dimension breakdown, trend lines, and cohort comparisons. Built for CS leadership and weekly reviews.</div>
+        <span class="output-badge badge-teal">Live · Refreshes hourly</span>
+      </div>
+      <div class="output-card">
+        <span class="output-icon">⚠</span>
+        <div class="output-title">Churn Risk Alerts</div>
+        <div class="output-desc">Triggered when composite score drops below threshold or any single dimension flags critical degradation. LLM-generated narrative explains the why — not just the number.</div>
+        <span class="output-badge badge-rose">Event-driven · Slack + Email</span>
+      </div>
+      <div class="output-card">
+        <span class="output-icon">↗</span>
+        <div class="output-title">Upsell Signal Flags</div>
+        <div class="output-desc">Identifies expansion-ready accounts via high engagement + healthy billing + low support load patterns. Scores accounts by upsell confidence with recommended plays.</div>
+        <span class="output-badge badge-amber">Weekly Batch · CRM Push</span>
+      </div>
+      <div class="output-card">
+        <span class="output-icon">◎</span>
+        <div class="output-title">Weekly CS Digest</div>
+        <div class="output-desc">Auto-generated digest for each CSM: their portfolio's week-over-week movement, top 3 accounts to contact, and LLM-authored talking points for each outreach.</div>
+        <span class="output-badge badge-violet">Monday 7am · Per-CSM</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       SECTION 2 — SCORING MODEL
+  ═══════════════════════════════════════ -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <h2>Weighted 5-Dimension Scoring Model</h2>
+    </div>
+
+    <div class="scoring-container">
+      <div>
+        <h3>Configurable weights per client — defaults shown</h3>
+        <div class="dim-list">
+
+          <div class="dim-row animate">
+            <div class="dim-name">
+              <span class="dim-dot" style="background:#00d4b4"></span>
+              Usage
+            </div>
+            <div class="dim-bar-wrap">
+              <div class="dim-bar" style="width:30%;background:var(--teal)"></div>
+            </div>
+            <div class="dim-weight">30%</div>
+            <div class="dim-config">CONFIGURABLE</div>
+          </div>
+
+          <div class="dim-row animate">
+            <div class="dim-name">
+              <span class="dim-dot" style="background:#7c6cf7"></span>
+              Engagement
+            </div>
+            <div class="dim-bar-wrap">
+              <div class="dim-bar" style="width:25%;background:#7c6cf7"></div>
+            </div>
+            <div class="dim-weight">25%</div>
+            <div class="dim-config">CONFIGURABLE</div>
+          </div>
+
+          <div class="dim-row animate">
+            <div class="dim-name">
+              <span class="dim-dot" style="background:var(--amber)"></span>
+              Billing
+            </div>
+            <div class="dim-bar-wrap">
+              <div class="dim-bar" style="width:20%;background:var(--amber)"></div>
+            </div>
+            <div class="dim-weight">20%</div>
+            <div class="dim-config">CONFIGURABLE</div>
+          </div>
+
+          <div class="dim-row animate">
+            <div class="dim-name">
+              <span class="dim-dot" style="background:var(--rose)"></span>
+              Support
+            </div>
+            <div class="dim-bar-wrap">
+              <div class="dim-bar" style="width:15%;background:var(--rose)"></div>
+            </div>
+            <div class="dim-weight">15%</div>
+            <div class="dim-config">CONFIGURABLE</div>
+          </div>
+
+          <div class="dim-row animate">
+            <div class="dim-name">
+              <span class="dim-dot" style="background:#ff8c42"></span>
+              Relationship
+            </div>
+            <div class="dim-bar-wrap">
+              <div class="dim-bar" style="width:10%;background:#ff8c42"></div>
+            </div>
+            <div class="dim-weight">10%</div>
+            <div class="dim-config">CONFIGURABLE</div>
+          </div>
+
+        </div>
+
+        <div style="margin-top:20px;padding:16px 18px;background:var(--panel);border:1px solid var(--border);">
+          <h3 style="margin-bottom:10px">Dimension Signal Examples</h3>
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;">
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--teal);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px">Usage</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">DAU/MAU ratio, feature adoption depth, session frequency, API call volume</div>
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:#7c6cf7;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px">Engagement</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">QBR attendance, email open rates, stakeholder expansion, product webinars</div>
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--amber);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px">Billing</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">Payment timeliness, invoice disputes, contract renewal risk, seat utilization</div>
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--rose);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px">Support</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">Open ticket age, escalations, CSAT scores, P1 incident frequency</div>
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:#ff8c42;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px">Relationship</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">Executive sponsor health, champion tenure, org change detection</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scoring-panel">
+        <h3>Composite Score Formula</h3>
+        <div class="scoring-formula">
+          <span class="comment">// Composite Health Score</span><br>
+          <span class="var">H</span> = Σ (<span class="var">w<sub>i</sub></span> × <span class="fn">normalize</span>(<span class="var">d<sub>i</sub></span>))<br><br>
+          <span class="comment">// Where:</span><br>
+          <span class="var">w<sub>i</sub></span> = client weight for dim i<br>
+          <span class="var">d<sub>i</sub></span> = raw dimension score<br>
+          <span class="fn">normalize</span>() → [0, 100]<br><br>
+          <span class="comment">// Constraint:</span><br>
+          Σ <span class="var">w<sub>i</sub></span> = 1.0
+        </div>
+
+        <h3 style="margin-bottom:10px">Score Band Classification</h3>
+        <div class="score-meter">
+          <div class="score-bands">
+            <div class="band-red"></div>
+            <div class="band-orange"></div>
+            <div class="band-yellow"></div>
+            <div class="band-green"></div>
+            <div class="band-elite"></div>
+          </div>
+          <div class="band-labels">
+            <span>0</span>
+            <span>20</span>
+            <span>35</span>
+            <span>50</span>
+            <span>75</span>
+            <span>90</span>
+            <span>100</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:14px">
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px">
+            <span style="color:var(--rose)">■ Critical Risk</span><span style="color:var(--text-muted)">0–20</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px">
+            <span style="color:#ff8c42">■ At Risk</span><span style="color:var(--text-muted)">21–35</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px">
+            <span style="color:var(--amber)">■ Needs Attention</span><span style="color:var(--text-muted)">36–50</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px">
+            <span style="color:#2ecc71">■ Healthy</span><span style="color:var(--text-muted)">51–75</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px">
+            <span style="color:var(--teal)">■ Thriving / Upsell</span><span style="color:var(--text-muted)">76–100</span>
+          </div>
+        </div>
+
+        <div style="margin-top:18px;padding:12px 14px;background:var(--obsidian);border:1px solid var(--border)">
+          <div style="font-family:var(--mono);font-size:9px;color:var(--text-muted);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px">Alert Triggers</div>
+          <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">Score drop &gt;10pts in 7 days → immediate alert<br>Any dimension below 20 → single-dim flag<br>Two dims below 35 → churn escalation</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       SECTION 3 — INTEGRATION TIERS
+  ═══════════════════════════════════════ -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <h2>Integration Priority Tiers</h2>
+    </div>
+
+    <div class="integration-tiers">
+      <div style="display:grid;grid-template-columns:80px 1fr 120px 100px;gap:20px;padding:8px 20px;margin-bottom:4px">
+        <h3 style="margin:0">Priority</h3>
+        <h3 style="margin:0">Data Sources</h3>
+        <h3 style="margin:0">Signals Fed</h3>
+        <h3 style="margin:0;text-align:right">Update Rate</h3>
+      </div>
+
+      <div class="tier-row p1">
+        <div class="tier-label t1">P0 · Core</div>
+        <div class="tier-sources">
+          <span class="source-chip">CRM (Salesforce / HubSpot)</span>
+          <span class="source-chip">Product DB</span>
+          <span class="source-chip">Billing System</span>
+        </div>
+        <div class="tier-signals">Usage, Billing, Relationship</div>
+        <div class="tier-latency">Real-time / 1hr</div>
+      </div>
+
+      <div class="tier-row p2">
+        <div class="tier-label t2">P1 · Standard</div>
+        <div class="tier-sources">
+          <span class="source-chip">Zendesk / Intercom</span>
+          <span class="source-chip">Email Platform</span>
+          <span class="source-chip">Calendar API</span>
+        </div>
+        <div class="tier-signals">Support, Engagement</div>
+        <div class="tier-latency">6hr sync</div>
+      </div>
+
+      <div class="tier-row p3">
+        <div class="tier-label t3">P2 · Enhanced</div>
+        <div class="tier-sources">
+          <span class="source-chip">Mixpanel / Amplitude</span>
+          <span class="source-chip">Gainsight / ChurnZero</span>
+          <span class="source-chip">LinkedIn API</span>
+        </div>
+        <div class="tier-signals">Deep usage, behavioral signals, org change</div>
+        <div class="tier-latency">Daily batch</div>
+      </div>
+
+      <div class="tier-row" style="border-left-color:var(--text-muted)">
+        <div class="tier-label" style="color:var(--text-muted)">P3 · Custom</div>
+        <div class="tier-sources">
+          <span class="source-chip">Client-specific APIs</span>
+          <span class="source-chip">Custom webhooks</span>
+          <span class="source-chip">Data warehouse</span>
+        </div>
+        <div class="tier-signals">Client-defined signals</div>
+        <div class="tier-latency">Configurable</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;padding:12px 20px;background:var(--panel);border:1px solid var(--border);display:flex;gap:16px;align-items:center">
+      <span style="font-family:var(--mono);font-size:10px;color:var(--text-muted)">NOTE</span>
+      <span style="font-size:12px;color:var(--text-secondary)">P0 integrations are required for go-live. P1 must be live within 30 days. P2+ are optional but directly increase scoring model accuracy and LLM narrative quality.</span>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       SECTION 4 — TECH STACK
+  ═══════════════════════════════════════ -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <h2>Full Technology Stack</h2>
+    </div>
+
+    <div class="stack-grid">
+      <div class="stack-layer">
+        <div class="stack-layer-title">Data Ingestion Layer</div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Fivetran / Airbyte</strong>Managed connectors for CRM, billing, support platforms with schema normalization</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Kafka / SQS</strong>Event stream processing for real-time product signals and behavioral data</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>dbt</strong>Transformation layer — standardizes raw sources into scoring-ready dimensional tables</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Snowflake / BigQuery</strong>Centralized data warehouse; stores historical scores for trend analysis</div>
+        </div>
+      </div>
+
+      <div class="stack-layer">
+        <div class="stack-layer-title">Scoring Engine</div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Python Scoring Service</strong>Stateless microservice computes weighted composite scores on-demand or via scheduled batch</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Config-as-Code Weights</strong>Per-client YAML config; supports segment-level weight overrides (SMB vs Enterprise)</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Alert Rules Engine</strong>Threshold-based and ML-assisted anomaly detection for score degradation patterns</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Score History Store</strong>Redis for hot scores; Postgres for time-series; enables trend slope calculations</div>
+        </div>
+      </div>
+
+      <div class="stack-layer">
+        <div class="stack-layer-title">Claude API — LLM Narrative Layer</div>
+        <div class="stack-item">
+          <div class="stack-item-bullet" style="background:var(--amber)"></div>
+          <div class="stack-item-text"><strong>Alert Narrative Generation</strong>Transforms raw score changes + dimension signals into human-readable, context-aware alert copy delivered to Slack/email</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet" style="background:var(--amber)"></div>
+          <div class="stack-item-text"><strong>Weekly Digest Authoring</strong>Generates per-CSM portfolio summaries with personalized recommended actions and call scripts</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet" style="background:var(--amber)"></div>
+          <div class="stack-item-text"><strong>System Prompt Calibration</strong>Client-specific context (product, ICP, segment rules) fed into prompts — improves with account history depth</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet" style="background:var(--amber)"></div>
+          <div class="stack-item-text"><strong>Dashboard Q&A (optional)</strong>Natural language querying of portfolio data: "Which accounts in the healthcare segment dropped last week?"</div>
+        </div>
+      </div>
+
+      <div class="stack-layer">
+        <div class="stack-layer-title">Delivery Layer</div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>React Dashboard App</strong>Web-based portfolio view with drill-down; embeddable in Salesforce / Gainsight via iframe</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Slack App</strong>Alert delivery, digest posting, and basic query interface directly in CS team workspace</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>CRM Write-back</strong>Syncs composite score and dimension values back to account records as custom fields</div>
+        </div>
+      </div>
+
+      <div class="stack-layer">
+        <div class="stack-layer-title">Infrastructure</div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>AWS / GCP</strong>Cloud-native deployment; single-tenant option available for enterprise compliance requirements</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Terraform IaC</strong>Reproducible environment provisioning per client; enables rapid onboarding</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>SOC 2 Type II</strong>Data handled under signed DPA; PII masking before LLM processing; no training on client data</div>
+        </div>
+      </div>
+
+      <div class="stack-layer">
+        <div class="stack-layer-title">Observability</div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Datadog / Grafana</strong>Pipeline health monitoring, scoring latency tracking, integration failure alerting</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>LLM Eval Framework</strong>Tracks narrative quality scores over time; flags regressions in alert output relevance</div>
+        </div>
+        <div class="stack-item">
+          <div class="stack-item-bullet"></div>
+          <div class="stack-item-text"><strong>Client-facing Reporting</strong>Monthly model performance report: churn prediction accuracy, alert precision/recall</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       SECTION 5 — LLM RETAINER HOOK
+  ═══════════════════════════════════════ -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <h2>Why the LLM Layer is the Retainer Hook</h2>
+    </div>
+
+    <div class="llm-highlight">
+      <div class="llm-highlight-title">The model gets smarter the longer a client stays.</div>
+      <p>Static scoring models depreciate. The longer a client remains on retainer, the richer the contextual dataset embedded in the Claude system prompt — and the more precisely calibrated the narrative outputs become. This isn't just a stickiness argument; it's a genuine compounding value mechanism.</p>
+      <p>On day one, the LLM layer generates competent, structured alerts. By month six, it's generating alerts that reference account-specific history, known champion transitions, seasonal usage patterns, and benchmark comparisons against cohort peers. The alerts read like a seasoned CSM wrote them — because the system has effectively learned to be one for that specific client.</p>
+
+      <div class="calibration-stages">
+        <div class="cal-stage">
+          <div class="cal-indicator ci-1">M1</div>
+          <div class="cal-month">Month 1–2</div>
+          <div class="cal-feature">Generic alert narratives. Standard scoring. Baseline signal calibration underway.</div>
+        </div>
+        <div class="cal-stage">
+          <div class="cal-indicator ci-2">M3</div>
+          <div class="cal-month">Month 3–4</div>
+          <div class="cal-feature">Client-specific language and ICP patterns embedded. Alert accuracy improves. Upsell flags tuned to product surface area.</div>
+        </div>
+        <div class="cal-stage">
+          <div class="cal-indicator ci-3">M6</div>
+          <div class="cal-month">Month 5–6</div>
+          <div class="cal-feature">Historical account trajectories inform narrative. CSM-specific tone calibration. Cohort benchmarks operational.</div>
+        </div>
+        <div class="cal-stage">
+          <div class="cal-indicator ci-4">M12</div>
+          <div class="cal-month">Month 12+</div>
+          <div class="cal-feature">Full churn prediction model trained on client data. Renewal risk scores. Executive-ready QBR draft generation.</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:var(--border)">
+      <div style="background:var(--panel);padding:20px 22px">
+        <div style="font-family:var(--mono);font-size:9px;color:var(--teal);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:8px">Compounding Input</div>
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.7">Every alert sent and CSM action taken adds to the feedback loop — informing which signal combinations actually predicted churn vs. false alarms.</div>
+      </div>
+      <div style="background:var(--panel);padding:20px 22px">
+        <div style="font-family:var(--mono);font-size:9px;color:var(--amber);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:8px">Client-specific Context</div>
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.7">Product nomenclature, segment definitions, and team-specific escalation logic get encoded over time — making outputs unambiguously client-native.</div>
+      </div>
+      <div style="background:var(--panel);padding:20px 22px">
+        <div style="font-family:var(--mono);font-size:9px;color:#7c6cf7;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:8px">Switching Cost</div>
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.7">The calibrated prompt context, signal weights, and trained scoring parameters are not portable. Leaving means starting over — with a year's worth of model tuning abandoned.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       SECTION 6 — PRICING
+  ═══════════════════════════════════════ -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <h2>Pricing Tiers</h2>
+    </div>
+
+    <div class="pricing-grid">
+
+      <div class="pricing-card">
+        <div class="pricing-tier-name">Tier 1</div>
+        <div class="pricing-headline">Starter</div>
+        <div class="price-block">
+          <div class="price-setup-label">Setup Fee</div>
+          <div class="price-setup">$8,000</div>
+          <div class="price-retainer">+ <strong>$2,500</strong> / month retainer</div>
+        </div>
+        <ul class="pricing-features">
+          <li>P0 integrations (CRM + Product DB + Billing)</li>
+          <li>Composite health score + 5 dimensions</li>
+          <li>Health dashboard (up to 50 accounts)</li>
+          <li>Churn risk alerts via email</li>
+          <li>Weekly CS digest (team-level)</li>
+          <li>Standard weight config (no per-segment)</li>
+          <li>LLM narratives — generic calibration</li>
+          <li>Monthly model performance report</li>
+        </ul>
+      </div>
+
+      <div class="pricing-card featured">
+        <div class="featured-badge">Most Popular</div>
+        <div class="pricing-tier-name">Tier 2</div>
+        <div class="pricing-headline">Growth</div>
+        <div class="price-block">
+          <div class="price-setup-label">Setup Fee</div>
+          <div class="price-setup">$15,000</div>
+          <div class="price-retainer">+ <strong>$5,500</strong> / month retainer</div>
+        </div>
+        <ul class="pricing-features">
+          <li>Everything in Starter</li>
+          <li>P1 integrations (support + email + calendar)</li>
+          <li>Unlimited accounts + per-CSM digest</li>
+          <li>Slack app — alerts + digest delivery</li>
+          <li>Upsell signal flags with CRM write-back</li>
+          <li>Per-segment weight configuration</li>
+          <li>LLM narratives — client-specific calibration begins M3</li>
+          <li>Quarterly model tuning sessions</li>
+          <li>Dashboard Q&A (natural language)</li>
+        </ul>
+      </div>
+
+      <div class="pricing-card">
+        <div class="pricing-tier-name">Tier 3</div>
+        <div class="pricing-headline">Enterprise</div>
+        <div class="price-block">
+          <div class="price-setup-label">Setup Fee</div>
+          <div class="price-setup">$25,000</div>
+          <div class="price-retainer">+ <strong>$9,000</strong> / month retainer</div>
+        </div>
+        <ul class="pricing-features">
+          <li>Everything in Growth</li>
+          <li>P2 integrations (Mixpanel / Amplitude / Gainsight)</li>
+          <li>Custom P3 integrations (data warehouse, internal APIs)</li>
+          <li>Single-tenant deployment (SOC 2 / BAA available)</li>
+          <li>Full churn prediction ML model (M12 SLA)</li>
+          <li>LLM QBR draft generation for exec-facing accounts</li>
+          <li>Dedicated model calibration engineer</li>
+          <li>SLA: 99.9% uptime + 4hr alert response</li>
+          <li>Custom alert routing + escalation logic</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <!-- Performance Add-on -->
+    <div class="addon-box">
+      <div>
+        <div class="addon-title">Performance Add-on</div>
+        <div class="addon-desc">Available to Growth and Enterprise clients after Month 6. Ties a portion of the retainer to measurable retention outcomes — aligning vendor incentives with client success. Requires baseline churn rate establishment in the first 90 days and monthly account health data audit.</div>
+      </div>
+      <div class="addon-terms">
+        <div class="addon-term">
+          <span class="addon-term-label">Retainer Reduction</span>
+          <span class="addon-term-value">−15% base</span>
+        </div>
+        <div class="addon-term">
+          <span class="addon-term-label">Churn Beat Bonus</span>
+          <span class="addon-term-value">+10% / point below baseline</span>
+        </div>
+        <div class="addon-term">
+          <span class="addon-term-label">Upsell Assist Credit</span>
+          <span class="addon-term-value">2% of flagged ARR closed</span>
+        </div>
+        <div class="addon-term">
+          <span class="addon-term-label">Measurement Window</span>
+          <span class="addon-term-value">Rolling 90-day</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<div class="doc-footer">
+  <div class="doc-footer-left">Customer Health Scoring Model — Confidential Product Specification · v1.0</div>
+  <div class="doc-footer-right">Questions: contact your account team</div>
+</div>
+
+</body>
+</html>
